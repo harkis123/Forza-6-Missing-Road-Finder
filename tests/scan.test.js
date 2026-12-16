@@ -112,3 +112,35 @@ test('antialiased edges between bright and dark areas do not become roads', () =
   assert.equal(pixel(12, 39)[0], 128);
   assert.deepEqual(pixel(12, 51), lime);
 });
+
+test('scattered neutral terrain does not move calibration or flood the counter', () => {
+  const { put, run, pixel } = map(360, 240);
+  for (let y = 10; y < 230; y += 12) {
+    for (let x = 4; x < 340; x += 22) {
+      const colour = 90 + (y + x) % 80;
+      for (let i = 0; i < 10; i++) put(x + i, y, colour);
+    }
+  }
+  for (let i = 0; i < 40; i++) put(20 + i, 5, 128);
+  const { calibration, sections } = run({auto:true});
+  assert.equal(calibration.fallback, true);
+  assert.equal(calibration.find, '#808080');
+  assert.equal(sections.length, 1);
+  assert.deepEqual(pixel(32,5), lime);
+});
+
+test('a short grey diagonal at a white junction survives a noisy background', () => {
+  const { put, run, pixel } = map(240, 150);
+  for (let y = 5; y < 145; y += 10) {
+    for (let x = 3; x < 120; x += 14) {
+      for (let j = 0; j < 9; j++) put(x+j,y, 90 + (y+x) % 78);
+    }
+  }
+  for (let i = 0; i < 40; i++) {
+    for (let j = -3; j <= 3; j++) put(150+i, 60+i+j, i < 16 ? 245 : 126 + (i+j) % 5);
+  }
+  const { calibration, sections } = run({auto:true});
+  assert.equal(calibration.fallback, true);
+  assert.ok(sections.some(o => o.x <= 170 && o.x + o.width > 181));
+  assert.deepEqual(pixel(175,85), lime);
+});

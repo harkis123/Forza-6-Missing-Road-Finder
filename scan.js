@@ -48,7 +48,7 @@ export function calibrate(data, width, height) {
       const i = (y * width + x) * 4;
       const r = data[i], g = data[i + 1], b = data[i + 2];
       if (data[i + 3] < 200 || g < 80 || g > 180 ||
-          Math.max(r, g, b) - Math.min(r, g, b) > 18) continue;
+          Math.max(r, g, b) - Math.min(r, g, b) > 7) continue;
       const across = radius * 4, down = across * width;
       const middle = i + 1;
       if ((Math.abs(g - data[middle - across]) < 22 || Math.abs(g - data[middle + across]) < 22) &&
@@ -69,7 +69,12 @@ export function calibrate(data, width, height) {
     const score = (2 * bins[i][0] + bins[i - 1][0] + bins[i + 1][0]) / (1 + Math.abs(128 - i) / 32);
     if (score > best) { best = score; peak = i; }
   }
-  if (best < 12) return { find: '#808080', tolerance: 3, fallback: true };
+  // Terrain often has more midtones than the missing roads. Only learn a new
+  // grey when the histogram contains a well-defined, concentrated peak.
+  const fallback = { find:'#808080', tolerance:2, fallback:true };
+  const mass = bins.reduce((n, bin) => n + bin[0], 0);
+  const support = bins.slice(peak - 3, peak + 4).reduce((n, bin) => n + bin[0], 0);
+  if (best < 12 || support < .55 * mass) return fallback;
   const total = [0, 0, 0, 0];
   let deviation = 0;
   for (let i = peak - 9; i <= peak + 9; i++) {
@@ -77,11 +82,35 @@ export function calibrate(data, width, height) {
     for (let c = 0; c < 4; c++) total[c] += bins[i][c];
   }
   const find = asHex(...total.slice(1).map(v => v / total[0]));
-  return { find, tolerance: Math.min(12, Math.ceil(2 + 2.5 * deviation / total[0])), fallback: false };
+  return { find, tolerance:Math.min(5, Math.ceil(2 + deviation / total[0])), fallback:false };
 }
 
 function rgb(hex) {
   return [1, 3, 5].map(i => Number.parseInt(hex.slice(i, i + 2), 16));
+}
+
+// Look for an existing road continuing past a tip of a candidate. The
+// underlying RGB data is still intact, including orange and green trails.
+function continuation(data, width, height, point, ux, uy) {
+  const x = point % width, y = Math.floor(point / width);
+  let length = 0;
+  for (let distance = 1; distance <= 12; distance++) {
+    let bright = false;
+    for (let offset = -2; offset <= 2; offset++) {
+      const px = Math.round(x + distance * ux - offset * uy);
+      const py = Math.round(y + distance * uy + offset * ux);
+      if (px < 0 || px >= width || py < 0 || py >= height) continue;
+      const i = (py * width + px) * 4;
+      const r = data[i], g = data[i + 1], b = data[i + 2];
+      if (data[i+3] >= 180 && ((r > 218 && g > 218 && b > 218) ||
+          (r > 215 && g > 68 && g < 166 && b < 118) || (g > 175 && r < 130 && b < 155))) {
+        bright = true;
+        break;
+      }
+    }
+    if (bright && ++length >= 5) return true;
+  }
+  return false;
 }
 
 export function scan(data, width, height, options) {
@@ -92,6 +121,7 @@ export function scan(data, width, height, options) {
   const [fr, fg, fb] = rgb(find);
   const paint = rgb(options.paint);
   const mask = new Uint8Array(width * height);
+  const uncertain = calibration?.fallback && options.smart;
   const limit = 3 * (tolerance * 255) ** 2;
   for (let p = 0; p < mask.length; p++) {
     const i = p * 4;
@@ -99,23 +129,12 @@ export function scan(data, width, height, options) {
     const r = data[i], g = data[i + 1], b = data[i + 2];
     // Same approximate linear sRGB distance used by the live WebGL shader.
     const d = 0.299 * (r*r - fr*fr) ** 2 + 0.587 * (g*g - fg*fg) ** 2 + 0.114 * (b*b - fb*fb) ** 2;
-    if (d <= limit && data[i + 3] >= 128) {
+    if (d <= limit && data[i + 3] >= 128 &&
+        (!uncertain || Math.max(Math.abs(r-fr), Math.abs(g-fg), Math.abs(b-fb)) <= 5)) {
       // Preserve edge pixels for classic view without counting them as roads.
       mask[p] = transition(data, i, p % width, Math.floor(p / width), width, height) ? 3 : 1;
     }
   }
-  for (let p = 0; p < mask.length; p++) {
-    const i = p * 4;
-    if (mask[p] === 3) {
-      mask[p] = 0;
-      if (!options.smart) { data.set(paint, i); continue; }
-    }
-    if (options.desaturate) {
-      const luma = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
-      data[i] = data[i + 1] = data[i + 2] = luma;
-    }
-  }
-
   // Flood fill with 8-neighbour continuity and a 4-edge perimeter. The ratio
   // 2*area/perimeter approximates strip width even on bends and loops.
   const queue = new Uint32Array(mask.length);
@@ -124,17 +143,23 @@ export function scan(data, width, height, options) {
   for (let start = 0; start < mask.length; start++) {
     if (mask[start] !== 1) continue;
     let left = width, right = 0, top = height, bottom = 0, perimeter = 0;
-    let count = 1;
+    let count = 1, strong = 0;
+    let sx = 0, sy = 0, xx = 0, yy = 0, xy = 0;
     mask[start] = 2;
     queue[0] = start;
     for (let head = 0; head < count; head++) {
       const p = queue[head], x = p % width, y = Math.floor(p / width);
+      sx += x; sy += y; xx += x*x; yy += y*y; xy += x*y;
+      if (uncertain) {
+        const i = 4 * p;
+        if (Math.abs(data[i]-fr) + Math.abs(data[i+1]-fg) + Math.abs(data[i+2]-fb) <= 5) strong++;
+      }
       left = Math.min(left, x); top = Math.min(top, y);
       right = Math.max(right, x); bottom = Math.max(bottom, y);
-      if (!x || !mask[p - 1]) perimeter++;
-      if (x + 1 === width || !mask[p + 1]) perimeter++;
-      if (!y || !mask[p - width]) perimeter++;
-      if (y + 1 === height || !mask[p + width]) perimeter++;
+      if (!x || !mask[p - 1] || mask[p - 1] === 3) perimeter++;
+      if (x + 1 === width || !mask[p + 1] || mask[p + 1] === 3) perimeter++;
+      if (!y || !mask[p - width] || mask[p - width] === 3) perimeter++;
+      if (y + 1 === height || !mask[p + width] || mask[p + width] === 3) perimeter++;
       for (let row = Math.max(0, y - 1); row <= Math.min(height - 1, y + 1); row++) {
         const end = row * width + Math.min(width - 1, x + 1);
         for (let n = row * width + Math.max(0, x - 1); n <= end; n++) {
@@ -146,16 +171,39 @@ export function scan(data, width, height, options) {
     }
     const w = right - left + 1, h = bottom - top + 1;
     const span = Math.max(w, h), thickness = 2 * count / perimeter;
-    const narrow = span >= 2.3 * Math.min(w, h) || count < w * h * 0.47;
-    const road = narrow && count >= 6 && span >= 6 && thickness <= maxWidth && span > 3 * thickness;
-    if (road) sections.push({ x: left, y: top, width: w, height: h });
-    if (road || !options.smart) {
-      for (let j = 0; j < count; j++) {
-        const i = queue[j] * 4;
-        data[i] = paint[0];
-        data[i + 1] = paint[1];
-        data[i + 2] = paint[2];
+    if (count < 6 || span < 6 || thickness > maxWidth || span <= 3 * thickness) continue;
+    // Principal axes distinguish diagonal fragments from square labels.
+    const vx = xx - sx*sx/count, vy = yy - sy*sy/count, cross = xy - sx*sy/count;
+    const spread = Math.hypot(vx - vy, 2 * cross);
+    const elongated = spread > .70 * (vx + vy);
+    if (!elongated && count >= w * h * .47) continue;
+    if (uncertain) {
+      // Much stricter when calibration could only see textured terrain.
+      const solid = strong >= .72 * count && count >= 16;
+      if (!solid) {
+        if (!elongated || count < 12 || strong < Math.max(4, .12 * count)) continue;
+        const angle = Math.atan2(2*cross, vx-vy) / 2;
+        const ux = Math.cos(angle), uy = Math.sin(angle);
+        let lo = Infinity, hi = -Infinity, first, last;
+        for (let j = 0; j < count; j++) {
+          const p = queue[j], projection = (p % width)*ux + Math.floor(p/width)*uy;
+          if (projection < lo) { lo = projection; first = p; }
+          if (projection > hi) { hi = projection; last = p; }
+        }
+        if (!continuation(data,width,height,first,-ux,-uy) &&
+            !continuation(data,width,height,last,ux,uy)) continue;
       }
+    }
+    sections.push({ x:left, y:top, width:w, height:h });
+    for (let j = 0; j < count; j++) mask[queue[j]] = 4;
+  }
+  for (let p = 0; p < mask.length; p++) {
+    const i = p * 4;
+    if (mask[p] === 4 || (mask[p] && !options.smart)) {
+      data[i] = paint[0]; data[i + 1] = paint[1]; data[i + 2] = paint[2];
+    } else if (options.desaturate) {
+      const luma = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+      data[i] = data[i + 1] = data[i + 2] = luma;
     }
   }
   return { data, sections, calibration };

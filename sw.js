@@ -1,6 +1,6 @@
 // Keep one complete offline shell for this app. Never clear another site's caches.
 const prefix = 'forza-mf-';
-const cacheName = prefix + 'v2.0.0';
+const cacheName = prefix + 'v2.0.1';
 const shell = [
   './', './index.html', './style.css', './main.js', './gpu.js', './scan.js', './worker.js',
   './viewer.js', './example.js', './capture.js', './manifest.json', './favicon.ico',

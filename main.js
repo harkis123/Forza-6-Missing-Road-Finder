@@ -35,7 +35,7 @@ function controls() {
     scanning ? 'Scanning map…' :
     index >= 0 ? 'Section ' + (index + 1) + ' of ' + sections.length :
     sampleMap ? 'Try the sample, then open your own map.' :
-    sections.length ? 'Select Next road to inspect a match.' : 'No candidates. Try picking the road colour.';
+    sections.length ? 'Select Next road to inspect a match.' : 'No clear matches. Try a closer map or pick the road colour.';
 }
 
 function cancelScan() {
@@ -53,7 +53,7 @@ function applyScan({ data, calibration, sections: matches }) {
     $('find').value = calibration.find;
     $('amount').value = $('tolerance').value = calibration.tolerance;
   }
-  $('calibration').textContent = calibration?.fallback ? 'No clear grey found. Using #808080.' :
+  $('calibration').textContent = calibration?.fallback ? 'No distinct grey peak. Using #808080 with a tighter match. Zoom in or pick a colour for tiny gaps.' :
     (calibration ? 'Estimated ' : 'Matching ') + $('find').value.toUpperCase() +
     ($('smart').checked ? ' · Shape filter on' : ' · Showing all colour matches');
   controls();

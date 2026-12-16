@@ -6,6 +6,12 @@ Spot possible undriven roads on a Forza Horizon map. The app runs in your browse
 
 ![Sample map with five possible missing sections](preview.png)
 
+## What changed in 2.0.1
+
+The original automatic calibration could mark large areas of snow or terrain. It now keeps the standard grey when the image lacks a clear colour peak. On ambiguous captures the shape filter looks for a consistent centre or a continuation onto a visible road. Short diagonal spurs are checked along their own axis.
+
+The 2.0.1 test used seven public screenshots, including [a small grey spur beside the cursor](https://www.reddit.com/r/ForzaHorizon6/comments/1thcjnf/this_is_how_small_the_last_road_discovery_can_be/). The spur appeared among two candidates. This is a spot check. Screenshots with no matches can still contain missing roads. Try a close, uncompressed map without regional shading. Manually picking a colour bypasses the extra automatic confidence filter.
+
 ## Scan your map
 
 1. Hide as many icons as possible in the game and take a screenshot of the map. On Xbox, use Xbox + Y. On PlayStation, use Create or Share. Transfer the capture to your device.

@@ -1,6 +1,6 @@
 {
   "name": "forza-map-finder",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Review possible missing roads on PC, Xbox and PlayStation map captures.",
   "private": true,
   "type": "module",
