@@ -43,6 +43,14 @@ async function run(browser, url) {
     }
   };
   await preview('desktop');
+  if (await text('count') !== '5') {
+    console.log('Unexpected candidate bounds', await page.evaluate(async () => {
+      const {scan} = await import('./scan.js');
+      const map = document.querySelector('#original');
+      const pixels = map.getContext('2d').getImageData(0,0,map.width,map.height).data;
+      return scan(pixels,map.width,map.height,{auto:true,paint:'#bcff40',smart:true}).sections.slice(0,30);
+    }));
+  }
   assert.equal(await text('count'), '5');
   await click('next');
   assert.match(await text('selection'), /Section 1 of 5/);

@@ -101,3 +101,14 @@ test('image and joined output limits are checked before canvas allocation', () =
   assert.throws(() => placement(size, size, {x:3000,y:0}, {x:5,y:0}));
   assert.throws(() => scan(new Uint8ClampedArray(0), 2, 2, defaults));
 });
+
+test('antialiased edges between bright and dark areas do not become roads', () => {
+  const { put, run, pixel } = map();
+  for (let i = 0; i < 80; i++) {
+    put(i, 38, 235); put(i, 39, 128); put(i, 40, 35);
+    put(i, 50, 35); put(i, 51, 128); put(i, 52, 35);
+  }
+  assert.deepEqual(run().sections, [{x:0, y:51, width:80, height:1}]);
+  assert.equal(pixel(12, 39)[0], 128);
+  assert.deepEqual(pixel(12, 51), lime);
+});

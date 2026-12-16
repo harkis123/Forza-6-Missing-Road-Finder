@@ -24,6 +24,19 @@ export function asHex(r, g, b) {
   return '#' + [r, g, b].map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
 }
 
+// Anti-aliased outlines often contain a single grey row between dark and bright
+// surfaces. A genuine narrow line can have contrast on both sides in the same direction.
+function transition(data, i, x, y, width, height) {
+  const centre = data[i + 1];
+  if (x > 0 && x + 1 < width && straddles(data[i - 3], centre, data[i + 5])) return true;
+  const stride = 4 * width;
+  return y > 0 && y + 1 < height && straddles(data[i + 1 - stride], centre, data[i + 1 + stride]);
+}
+
+function straddles(a, b, c) {
+  return (a < b - 24 && c > b + 24) || (a > b + 24 && c < b - 24);
+}
+
 // Vote for near-neutral midtones that sit on a narrow contrasting strip.
 // Work on the browser's decoded RGB samples, including any tone mapping.
 export function calibrate(data, width, height) {
@@ -40,11 +53,15 @@ export function calibrate(data, width, height) {
       const middle = i + 1;
       if ((Math.abs(g - data[middle - across]) < 22 || Math.abs(g - data[middle + across]) < 22) &&
           (Math.abs(g - data[middle - down]) < 22 || Math.abs(g - data[middle + down]) < 22)) continue;
+      if (transition(data, i, x, y, width, height)) continue;
+      const flat = Math.abs(data[middle - 4] - g) < 4 && Math.abs(data[middle + 4] - g) < 4 &&
+        Math.abs(data[middle - 4 * width] - g) < 4 && Math.abs(data[middle + 4 * width] - g) < 4;
+      const weight = (flat ? 8 : 1) / (1 + Math.max(r, g, b) - Math.min(r, g, b));
       const bin = bins[Math.round((r + g + b) / 3)];
-      bin[0]++;
-      bin[1] += r;
-      bin[2] += g;
-      bin[3] += b;
+      bin[0] += weight;
+      bin[1] += r * weight;
+      bin[2] += g * weight;
+      bin[3] += b * weight;
     }
   }
   let peak = 128, best = 0;
@@ -82,9 +99,20 @@ export function scan(data, width, height, options) {
     const r = data[i], g = data[i + 1], b = data[i + 2];
     // Same approximate linear sRGB distance used by the live WebGL shader.
     const d = 0.299 * (r*r - fr*fr) ** 2 + 0.587 * (g*g - fg*fg) ** 2 + 0.114 * (b*b - fb*fb) ** 2;
-    if (d <= limit && data[i + 3] >= 128) mask[p] = 1;
+    if (d <= limit && data[i + 3] >= 128) {
+      // Preserve edge pixels for classic view without counting them as roads.
+      mask[p] = transition(data, i, p % width, Math.floor(p / width), width, height) ? 3 : 1;
+    }
+  }
+  for (let p = 0; p < mask.length; p++) {
+    const i = p * 4;
+    if (mask[p] === 3) {
+      mask[p] = 0;
+      if (!options.smart) { data.set(paint, i); continue; }
+    }
     if (options.desaturate) {
-      data[i] = data[i + 1] = data[i + 2] = 0.299*r + 0.587*g + 0.114*b;
+      const luma = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+      data[i] = data[i + 1] = data[i + 2] = luma;
     }
   }
 
