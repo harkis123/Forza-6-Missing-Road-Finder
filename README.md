@@ -1,77 +1,57 @@
-<div align="center">
-  <img src="preview.png" alt="Forza 6 Missing Road Finder preview" width="820">
-</div>
+# Forza 6 Missing Road Finder
 
-# <img src="favicon-32x32.png" alt="" width="24" height="24" valign="middle"> Forza 6 Missing Road Finder
+[Open the road finder](https://harkis123.github.io/Forza-6-Missing-Road-Finder/) · [Download a release](https://github.com/harkis123/Forza-6-Missing-Road-Finder/releases/latest)
 
-**Live tool → [harkis123.github.io/Forza-6-Missing-Road-Finder](https://harkis123.github.io/Forza-6-Missing-Road-Finder/)**
+Spot possible undriven roads on a Forza Horizon map. The app runs in your browser and does not upload images or store a copy of your screen. The first map is an **illustration with five sample gaps**.
 
-Find the roads you still haven't driven on the Forza Horizon map — without squinting at a screen full of green and white.
+![Sample map with five possible missing sections](preview.png)
 
-The tool repaints undiscovered roads in a colour you can actually see, then desaturates everything else. It runs entirely in your browser and works either by live-capturing your game window (on PC) or by accepting a screenshot (from Xbox or PlayStation).
+## Scan your map
 
-## Two ways in
+1. Hide as many icons as possible in the game and take a screenshot of the map. On Xbox, use Xbox + Y. On PlayStation, use Create or Share. Transfer the capture to your device.
+2. Select **Open screenshot**, drop a file on the page or paste an image. You can switch platform tips without losing your map.
+3. Choose **Next road** to zoom to a candidate. Use the arrows to go through the list. Drag, pinch or scroll to move around. **Fit** restores the whole map and **1:1** shows one image pixel per CSS pixel.
+4. Choose **Compare** and move the divider to review the original on the left. **Save PNG** exports the entire highlighted map without the divider or focus box.
 
-### PC — live capture
+## Improve a scan
 
-Open the page, switch to the **PC · Live** tab, and click **Share Screen**. Pick your Forza window from the browser dialog. Every time you open the in-game map, the unexplored roads light up in lime green in real time. Press *Pause* if you want to freeze the current frame and study it.
+- **Auto calibration** estimates a common grey from narrow strips and adjusts tolerance for compression and brightness. It uses the colours the browser decodes. HDR tone mapping and colour profiles can change them. Try an SDR capture if colours look washed out.
+- **Pick colour from map** samples the original screenshot. Click near the centre of an undriven road. Adjust tolerance if the highlighted line breaks up or unrelated shapes light up. Changing the colour or tolerance switches off calibration.
+- **Smart detection** filters colour matches by connectivity, width and shape. Disable it for classic colour-only highlights, including very small gaps. The counter always describes the shape-filtered candidates.
+- **Desaturate map** makes the highlight easier to see. Change **Highlight** to suit your display.
 
-### Xbox — screenshot upload
+The count is an estimate. A junction can merge several roads, an icon can split one road, and lettering may look like a short road. The app has no access to the game's save or completion count. Very short segments under six pixels can disappear from the smart view.
 
-Open the map in-game, press **Xbox + Y** to capture, then wait a few seconds for the screenshot to sync to the Xbox companion app on your phone (or to xbox.com). Switch the tool to the **Xbox** tab, then either:
+## Join overlapping screenshots
 
-- tap **Upload screenshot** and pick the file,
-- drag the image into the drop zone, or
-- press <kbd>Ctrl</kbd>+<kbd>V</kbd> to paste it.
+Open the first screenshot, choose **Add tile**, then select a second screenshot at the same map zoom and orientation. Click the same landmark in both images, such as a junction. The second image covers the overlap. Repeat to extend the map. Use **Cancel** or Escape before the second click to back out. Images, live frames and combined maps are limited to 12 megapixels and 8192 px on each side.
 
-The processed map appears in the canvas instantly.
+## PC live view
 
-### PlayStation — screenshot upload
+Select **PC → Share screen** and choose the game window. The live WebGL2 view highlights matching colours. Set the preferred capture limit between 0.1 and 30 fps. The status shows the measured processing rate, which depends on how often the browser delivers new frames.
 
-Open the map in-game. On **PS5** tap the **Create** button → *Take Screenshot*; on **PS4** press or hold **Share** → *Save Screenshot*. Sync the capture to the **PlayStation App** on your phone, or pull it off the console over USB from *Settings → Captures and Broadcasts*. Switch the tool to the **PS** tab and upload the file exactly the same way as the Xbox flow above.
+**Pause** holds the preview while sharing continues. **Stop sharing** returns to the previous image. **Freeze & scan** ends sharing and scans the original frame for candidate sections. Live capture requires a compatible desktop browser and HTTPS or localhost.
 
-> Console screenshots usually keep the undiscovered grey close enough to `#808080` that the default Tolerance of 1 catches them cleanly. Bump it up one notch at a time if you spot roads slipping through.
+## Run locally
 
-## Settings cheat sheet
+Serve the directory over HTTP. Opening the HTML file directly can block JavaScript modules.
 
-| Where | What |
-| --- | --- |
-| **Find / Replace** colour pickers | The colour to look for and the colour to swap it for. Defaults are tuned to Forza's undiscovered-road grey and a high-contrast lime green. |
-| **Tolerance** | A perceptual margin around the *Find* colour — how far a pixel can drift and still count as a match. |
-| **Desaturate background** | When on, every pixel that *didn't* match is dimmed to grey, so the highlight has nothing to compete with visually. |
-| **FPS** | How often the live capture loop processes a new frame (PC only). |
-| **Native scale / Fit to window** | Toggles between a 1:1 view (scrollable) and a stretched-to-fit view. |
-| **Save image** | Downloads the processed canvas as a timestamped PNG. |
-
-## Running it locally
-
-The entire app is a handful of static files — no build step. From a clone of this repo, point any static file server at the root:
-
-```
-npx -y serve .
+```sh
+python -m http.server 8000
 ```
 
-Then open the URL it prints. Python's `python -m http.server`, VS Code's Live Server, etc. all work the same way.
+Open [localhost](http://localhost:8000/). The app has no runtime package dependencies. It caches the application files for offline use after a successful first load. Screenshots exist in memory until you replace them or close the page. Only the PNGs you save are kept. Browser support for clipboard, screen sharing and offline storage varies.
 
-## How the colour swap actually works
+## Tests
 
-Once a frame lands on the canvas — whether from a video element (PC mode) or from `createImageBitmap` of a JPEG (Xbox mode) — it is uploaded to the GPU as a texture. A WebGL2 fragment shader then processes every pixel in parallel:
+Use Node.js 24 and a Chromium-based browser. Playwright Core is a development dependency. Set `BROWSER_PATH` to the browser executable.
 
-1. Convert the sample and the *Find* colour to (approximate) linear sRGB.
-2. Compute a luma-weighted Euclidean distance between them.
-3. If the distance is below the *Tolerance* threshold, emit the *Replace* colour.
-4. Otherwise, either pass the pixel through unchanged, or emit its luma value if *Desaturate background* is on.
+```sh
+npm ci --ignore-scripts
+npm test
+BROWSER_PATH=/usr/bin/google-chrome npm run test:browser
+```
 
-The whole pass is a single draw call and finishes in roughly 1–3 ms even on integrated graphics, which is why this approach can keep up with 4K screenshots and a 30 fps live stream without ever touching the CPU pixel buffer.
+The browser tests use generated images and a synthetic screen stream. They cover screenshot navigation, colour sampling, stitching, export, cancellation, frame rate measurement, offline use and the mobile layout. When changing the offline shell, update the file list and cache version in `sw.js`.
 
-## Privacy
-
-There is no backend. Every byte of every frame is processed inside the page you have open. Nothing — no screenshot, no setting, no telemetry — is ever sent anywhere. A small service worker caches the page on first load, so after that the tool works offline indefinitely.
-
-## Browser support
-
-You need a browser with WebGL2 and the modern clipboard / file APIs — in practice any recent version of Chrome, Edge, Firefox, or Safari (15+). On phones, both Android Chrome and iOS Safari work. Live screen capture (PC mode) additionally requires `getDisplayMedia`, which is desktop-only on most browsers.
-
-## License
-
-Personal project; no warranty, no support guarantees. Feel free to fork.
+Personal fan project. No warranty or support guarantees.

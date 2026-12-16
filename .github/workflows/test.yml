@@ -1,0 +1,28 @@
+name: Test road finder
+
+on:
+  pull_request:
+  push:
+    branches: [main, feat/v2]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - name: Test offline, screenshots and synthetic screen sharing
+        env:
+          BROWSER_PATH: /usr/bin/google-chrome
+        run: npm run test:browser

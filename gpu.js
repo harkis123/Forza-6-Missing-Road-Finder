@@ -9,8 +9,7 @@
 //   3. emits either the replacement colour, a desaturated version, or the
 //      original pixel.
 //
-// One shader pass replaces an entire frame regardless of resolution — 4K
-// screenshots are handled in a couple of milliseconds on integrated graphics.
+// Use a single draw for each new frame.
 
 const VERTEX_SHADER = `#version 300 es
 in vec2 a_clipPos;
@@ -28,8 +27,8 @@ const FRAGMENT_SHADER = `#version 300 es
 precision highp float;
 
 uniform sampler2D u_source;
-uniform vec3      u_find;        // target colour, linear sRGB, 0..1
-uniform vec3      u_paint;       // replacement colour, linear sRGB, 0..1
+uniform vec3      u_find;        // target colour, sRGB, 0..1
+uniform vec3      u_paint;       // replacement colour, sRGB, 0..1
 uniform float     u_distanceMax; // squared weighted distance below which a pixel matches
 uniform float     u_desaturate;  // 0 = pass through, 1 = greyscale background
 
@@ -39,10 +38,6 @@ out vec4 outColor;
 // sRGB → linear (approximate, fast).
 vec3 srgbToLinear(vec3 c) {
   return c * c;
-}
-// linear → sRGB
-vec3 linearToSrgb(vec3 c) {
-  return sqrt(c);
 }
 
 // Weighted Euclidean squared distance.
@@ -76,7 +71,7 @@ void main() {
 }
 `;
 
-// Two triangles covering the entire clip space.
+// A single triangle covering the entire clip space.
 const QUAD_VERTICES = new Float32Array([
   -1.0, -1.0,
    3.0, -1.0,   // big triangle trick: one triangle that covers the screen
@@ -142,8 +137,8 @@ export class MapHighlighter {
     // Static VBO + VAO for the cover quad.
     this._vao = gl.createVertexArray();
     gl.bindVertexArray(this._vao);
-    const vbo = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+    this._vbo = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, this._vbo);
     gl.bufferData(gl.ARRAY_BUFFER, QUAD_VERTICES, gl.STATIC_DRAW);
     const aClipPos = gl.getAttribLocation(this._program, 'a_clipPos');
     gl.enableVertexAttribArray(aClipPos);
@@ -195,7 +190,8 @@ export class MapHighlighter {
     // weighted distance for an across-the-board ±tol/255 shift is tol/255, so
     // we square that with a small safety margin.
     const linearTol = params.tolerance255 / 255;
-    const distanceMax = linearTol * linearTol * 3.0;
+    // A negative threshold bypasses all matches when freezing the raw frame.
+    const distanceMax = params.original ? -1 : linearTol * linearTol * 3.0;
 
     gl.useProgram(this._program);
     gl.bindVertexArray(this._vao);
@@ -217,6 +213,7 @@ export class MapHighlighter {
   dispose() {
     const gl = this.gl;
     gl.deleteTexture(this._texture);
+    gl.deleteBuffer(this._vbo);
     gl.deleteVertexArray(this._vao);
     gl.deleteProgram(this._program);
   }

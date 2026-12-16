@@ -1,12 +1,12 @@
 {
-  "name": "Forza Map Finder",
-  "short_name": "Map Finder",
-  "description": "Highlights undiscovered roads on the Forza Horizon map. Works with PC live capture and Xbox screenshots.",
+  "name": "Forza 6 Missing Road Finder",
+  "short_name": "Road Finder",
+  "description": "Scan screenshots or share your PC window to review possible missing roads.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#0a0a0c",
-  "theme_color": "#0a0a0c",
+  "background_color": "#101419",
+  "theme_color": "#101419",
   "icons": [
     {
       "src": "./android-chrome-192x192.png",
